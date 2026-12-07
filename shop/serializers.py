@@ -1,10 +1,11 @@
+
 from decimal import Decimal
 from django.db import transaction
 from django.contrib.auth import password_validation
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
-from .models import Product, Customer, Sale, SaleItem
+from .models import Customer, Expense, Product, Sale, SaleItem, StockMovement, log_stock
 
 Money = dict(max_digits=14, decimal_places=2)
 
@@ -58,8 +59,8 @@ class SaleSerializer(serializers.ModelSerializer):
     class Meta:
         model = Sale
         fields = ['id', 'customer', 'customer_name', 'cashier_name', 'total', 'paid',
-                  'balance', 'created', 'items']
-        read_only_fields = ['total', 'created']
+                  'balance', 'created', 'voided', 'items']
+        read_only_fields = ['total', 'created', 'voided']
 
     def validate_items(self, items):
         if not items:
@@ -78,6 +79,7 @@ class SaleSerializer(serializers.ModelSerializer):
                     raise serializers.ValidationError(f'Only {p.stock} of {p.name} left.')
                 p.stock -= q
                 p.save(update_fields=['stock'])
+                log_stock(p, -q, 'sale', self.context['request'].user)
                 SaleItem.objects.create(sale=sale, product=p, quantity=q, price=p.price, cost=p.cost)
                 total += p.price * q
             sale.total = total
@@ -121,3 +123,20 @@ class UserSerializer(serializers.ModelSerializer):
             inst.set_password(pw)
         inst.save()
         return inst
+
+
+class ExpenseSerializer(serializers.ModelSerializer):
+    created_by_name = serializers.CharField(source='created_by.username', read_only=True, default='')
+
+    class Meta:
+        model = Expense
+        fields = ['id', 'title', 'category', 'amount', 'date', 'created_by_name']
+
+
+class StockMovementSerializer(serializers.ModelSerializer):
+    product_name = serializers.CharField(source='product.name', read_only=True)
+    user_name = serializers.CharField(source='user.username', read_only=True, default='')
+
+    class Meta:
+        model = StockMovement
+        fields = ['id', 'product', 'product_name', 'change', 'reason', 'user_name', 'created']

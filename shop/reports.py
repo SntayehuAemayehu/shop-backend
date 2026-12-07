@@ -1,3 +1,4 @@
+
 from io import BytesIO
 from django.db.models import DecimalField, ExpressionWrapper, F, Sum
 from django.utils import timezone
@@ -9,7 +10,7 @@ from .models import Sale, SaleItem
 
 
 def sales_report_pdf(start, end, shop_name='Shop'):
-    sales = Sale.objects.filter(created__date__range=(start, end)).select_related('customer').order_by('created')
+    sales = Sale.objects.filter(voided=False, created__date__range=(start, end)).select_related('customer').order_by('created')
     sums = sales.aggregate(total=Sum('total'), paid=Sum('paid'))
     profit = SaleItem.objects.filter(sale__in=sales).aggregate(x=Sum(ExpressionWrapper(
         (F('price') - F('cost')) * F('quantity'), output_field=DecimalField())))['x'] or 0

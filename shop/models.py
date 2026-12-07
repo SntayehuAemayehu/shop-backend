@@ -1,6 +1,9 @@
+
 from django.conf import settings
 from django.core.validators import MinValueValidator
+from decimal import Decimal
 from django.db import models
+from django.utils import timezone
 
 
 class Product(models.Model):
@@ -41,6 +44,7 @@ class Sale(models.Model):
     total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     paid = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     created = models.DateTimeField(auto_now_add=True)
+    voided = models.BooleanField(default=False)
 
     class Meta:
         ordering = ['-created']
@@ -56,3 +60,30 @@ class SaleItem(models.Model):
     quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     price = models.DecimalField(max_digits=12, decimal_places=2)
     cost = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+
+class Expense(models.Model):
+    title = models.CharField(max_length=120)
+    category = models.CharField(max_length=60, blank=True)
+    amount = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
+    date = models.DateField(default=timezone.localdate)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        ordering = ['-date', '-id']
+
+
+class StockMovement(models.Model):
+    product = models.ForeignKey(Product, related_name='movements', on_delete=models.CASCADE)
+    change = models.IntegerField()
+    reason = models.CharField(max_length=20)  # sale, restock, void, edit, initial
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created', '-id']
+
+
+def log_stock(product, change, reason, user=None):
+    if change:
+        StockMovement.objects.create(product=product, change=change, reason=reason, user=user)
